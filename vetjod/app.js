@@ -2217,22 +2217,12 @@ async function deleteRecord(id) {
 }
 
 // Semantic clipboard markup is independent of the app's theme and screen layout.
-// BMP symbols survive destinations that cannot store four-byte emoji.
-function decorateVetmanageHeading(text) {
-  const icons = {
-    CC: '\u260e\ufe0f', HX: '\u2630', PE: '\u2695\ufe0f', VITALS: '\u2668\ufe0f',
-    LABS: '\u2697\ufe0f', INVESTIGATE: '\u2697\ufe0f', DDX: '\u2315',
-    TX: '\u271a', RX: '\u2695\ufe0f', 'PO MED': '\u2695\ufe0f', TP: '\u2611\ufe0f',
-    PROGNOSIS: '\u2197\ufe0f', NOTE: '\u270e'
-  };
-  const label = text.trim().replace(/:$/, '').toUpperCase();
-  if (/^ADMIT\s*\(/.test(label)) return '\u271a ' + text;
-  if (/^OPD\s*\(/.test(label)) return '\u2695\ufe0f ' + text;
-  return icons[label] ? icons[label] + ' ' + text : text;
+function removeClipboardEmoji(text) {
+  return (text || '').replace(/[\p{Extended_Pictographic}\p{Regional_Indicator}\uFE0E\uFE0F\u200D\u20E3]/gu, '');
 }
 
 function buildVetmanageClipboard(noteText) {
-  const lines = indentNoteItems(noteText).split('\n');
+  const lines = removeClipboardEmoji(indentNoteItems(removeClipboardEmoji(noteText))).split('\n');
   const sectionHeading = /^(CC|Hx|PE|DDX|Labs|Investigate|Tx|RX|TP|Prognosis|Note|เบิกเวชภัณฑ์|แจ้งอาหารหมด):\s*$/i;
   const detailLabel = /^(Vitals|Wound|Eye|Skeleton|Neuro|Other|Maxillofacial|Integument|Abdominal|Abd|Po med):\s*(.*)$/i;
   const html = [];
@@ -2254,22 +2244,26 @@ function buildVetmanageClipboard(noteText) {
     const label = content.match(detailLabel);
     let body;
     const admitTitle = title && /^ADMIT\s*\(/i.test(content);
-    if (admitTitle) {
-      body = '<strong style="display:inline-block;max-width:100%;box-sizing:border-box;padding:8px 12px;background-color:#eaf0fb;border:1px solid #dbe4f6;border-radius:10px;color:#1e3a8a;font-size:28px;font-weight:800;letter-spacing:1px;line-height:1.4;overflow-wrap:anywhere;">' + escapeHtml(content) + '</strong>';
+    const opdTitle = title && /^OPD\s*\(/i.test(content);
+    if (admitTitle || opdTitle) {
+      const background = opdTitle ? '#fef2f2' : '#eaf0fb';
+      const border = opdTitle ? '#fecaca' : '#dbe4f6';
+      const color = opdTitle ? '#991b1b' : '#1e3a8a';
+      body = '<strong style="display:inline-block;max-width:100%;box-sizing:border-box;padding:8px 12px;background-color:' + background + ';border:1px solid ' + border + ';border-radius:10px;color:' + color + ';font-size:28px;font-weight:800;letter-spacing:1px;line-height:1.4;overflow-wrap:anywhere;">' + escapeHtml(content) + '</strong>';
     } else if (title || isHeading) {
       const size = title ? 'font-size:20px;' : '';
-      body = '<strong style="' + size + 'color:#1e3a8a;">' + escapeHtml(decorateVetmanageHeading(content)) + '</strong>';
+      body = '<strong style="' + size + 'color:#1e3a8a;">' + escapeHtml(content) + '</strong>';
     } else if (identity) {
       body = '<strong>' + escapeHtml(content) + '</strong>';
     } else if (label) {
-      body = '<strong style="color:#1e3a8a;">' + escapeHtml(decorateVetmanageHeading(label[1])) + ':</strong> ' + escapeHtml(label[2]);
+      body = '<strong style="color:#1e3a8a;">' + escapeHtml(label[1]) + ':</strong> ' + escapeHtml(label[2]);
     } else {
       body = escapeHtml(content);
     }
     const topMargin = heading ? '10px' : '0';
     const indentStyle = indented ? 'margin-left:24px;' : '';
     html.push('<p style="margin:' + topMargin + ' 0 4px;' + indentStyle + 'line-height:1.5;">' + body + '</p>');
-    plain.push((indented ? '      ' : '') + (admitTitle ? content : title || isHeading ? decorateVetmanageHeading(content) : content));
+    plain.push((indented ? '      ' : '') + content);
   });
   return { html: '<div>' + html.join('') + '</div>', text: plain.join('\n') };
 }
